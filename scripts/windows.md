@@ -107,6 +107,28 @@ $env:PYTHONUTF8 = '1'
 
 The 3060 Laptop has 6 GB VRAM. 512x512 needs ~5 GB, so 1024x1024 will OOM. Stick to fast presets (512x512, 624x416, 416x624). On a 12 GB+ card the full quality presets work.
 
+### setup.ps1: fails mid-run with "NativeCommandError" on gemlite import smoke test
+
+During the package smoke test validation stage, libraries like `gemlite` print standard logging configuration updates to `stderr` (e.g. "Loaded ... 5090.json config"). In default strict PowerShell sessions with `$ErrorActionPreference = 'Stop'`, native redirected standard errors (`2>&1`) will trigger a script-halting `NativeCommandError`.
+
+**Fix**: The `setup.ps1` in this repository has been patched with a robust error-bypass wrap around the smoke tests. If you are using an older copy of the script, temporarily set `$ErrorActionPreference = 'SilentlyContinue'` inside PowerShell or wrap the execution of the smoke test manually.
+
+### Model download hangs or is extremely slow at 0% / 5%
+
+Hugging Face's standard `snapshot_download` tool runs in a parallelized multi-threaded pool which can occasionally lock up or block indefinitely on Windows under cross-domain redirections by the HuggingFace CloudFront LFS CDN.
+
+**Fix**: We have added a highly robust, unbuffered, single-threaded sequential streaming weights downloader `scripts/stream_download.py`. It dynamically resolves file directories, resolves sizes directly from S3 headers, supports range resumes, and avoids parallel connection locks. Run it directly:
+
+```powershell
+.\.venv\Scripts\python.exe -u .\scripts\stream_download.py
+```
+
+By default it fetches the `ternary` weights (~4.3 GB total). To download the `binary` variant instead, simply pass it as an argument:
+
+```powershell
+.\.venv\Scripts\python.exe -u .\scripts\stream_download.py binary
+```
+
 ### uv sync or pip install hangs / fails partway
 
 - Antivirus is sometimes the culprit. It can quarantine `.pyd` files mid-install. Whitelist `.venv\`.

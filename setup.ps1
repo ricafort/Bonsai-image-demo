@@ -424,6 +424,12 @@ if (Has-NvidiaGpu -and ($env:BONSAI_SKIP_GPU_STACK -ne '1')) {
 
     # Confirm the whole stack imports together. Catches drift (e.g. uv
     # uninstalling something while resolving the next install).
+    # Temporarily set ErrorActionPreference to SilentlyContinue to prevent PowerShell
+    # from treating benign stderr outputs (such as gemlite config loading notices) as fatal errors.
+    # Otherwise, 2>&1 redirects throw NativeCommandError under $ErrorActionPreference = 'Stop'.
+    $oldEap = $ErrorActionPreference
+    $ErrorActionPreference = 'SilentlyContinue'
+
     $smokeOk = & $VenvPy -c "import torch, triton, gemlite, hqq, diffusers, transformers, accelerate; from backend_gpu.pipeline_gpu import GpuPipeline; print('ok')" 2>&1
     if ($smokeOk -match '^ok') {
         $cudaState = & $VenvPy -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else '')" 2>&1
@@ -432,6 +438,9 @@ if (Has-NvidiaGpu -and ($env:BONSAI_SKIP_GPU_STACK -ne '1')) {
         warn "Windows GPU stack installed but import smoke test failed:"
         Write-Host $smokeOk
     }
+
+    # Restore the original script-level error behavior
+    $ErrorActionPreference = $oldEap
 } elseif ($env:BONSAI_SKIP_GPU_STACK -eq '1') {
     info "Skipping Windows GPU stack (BONSAI_SKIP_GPU_STACK=1) -- frontend-only install."
 } else {
